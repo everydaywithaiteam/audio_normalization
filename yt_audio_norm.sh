@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # yt_audio_norm — normalize a Final Cut Pro master's audio for YouTube.
 #
-# Pipeline: Shure MV7+ (USB) → OBS Studio → this (raw OBS recordings, e.g.
-# Shorts), or an FCP master → this → YouTube. The FCP-path ranges below were
-# measured with the DJI Mic 2 used until 2026-11-16.
+# Pipeline: Shure MV7+ (USB) → Tella or OBS Studio → this → YouTube. Inputs are
+# raw OBS recordings (e.g. Shorts) or an edited master (Tella / FCP export).
+# The DJI Mic 2 and Screen Studio were retired on 2026-11-16.
 # Two-pass loudnorm behind a pre-gain / compressor / limiter chain, then a
 # static volume correction only if headroom allows. Video is never re-encoded.
 #
@@ -28,12 +28,12 @@ MAX_DELTA="6"             # |delta| above this: something upstream is wrong
 EXPECTED_SHORTFALL="3"    # stage 1 normally lands 0.8–3 LU under when headroom runs out (plan §5)
 PREGAIN_MIN="-10"         # hard abort range
 PREGAIN_MAX="32"
-PREGAIN_OK_MIN="4"        # expected range for FCP masters, DJI at TX +3 / RX +3 (plan §3)
-PREGAIN_OK_MAX="15"
-# Shure MV7+ into OBS: +1.27…+1.72 across 7 Shorts on 2026-11-16 (raw
-# -22.3…-22.7 LUFS). The DJI into OBS needed +18.7…+21.3 (2026-10-24).
-OBS_PREGAIN_OK_MIN="-3"
-OBS_PREGAIN_OK_MAX="6"
+# Expected pre-gain with the Shure MV7+, for every source: raw OBS takes
+# +1.27…+1.72 (7 Shorts, 2026-11-16), Tella exports and Tella-edited Shorts
+# +0.91…+3.99 (2026-11-16…12-05). The DJI-era FCP masters needed +4…+15
+# (DJI through OBS +18.7…+21.3), so old DJI files now get a drift note.
+PREGAIN_OK_MIN="-3"
+PREGAIN_OK_MAX="6"
 # Real clipping leaves hundreds of decoded samples within 1 dB of full scale
 # (test fixture: 12,404); one transient overshooting by a hair leaves a few
 # (MV7+ v14 Short 2: 2). Below this count a ≥ 0 dBFS peak is a note.
@@ -99,7 +99,7 @@ Defaults (all baked in — running bare is the intended use):
   audio            AAC $BITRATE, $SAMPLE_RATE Hz, stereo
   video            copied, never re-encoded
   denoise          off  ($DENOISE_FILTER when on)
-  pre-gain         computed per file to reach $WORK_LEVEL LUFS; usual +$PREGAIN_OK_MIN…+$PREGAIN_OK_MAX dB (MV7+ via OBS: $OBS_PREGAIN_OK_MIN…+$OBS_PREGAIN_OK_MAX)
+  pre-gain         computed per file to reach $WORK_LEVEL LUFS; usual $PREGAIN_OK_MIN…+$PREGAIN_OK_MAX dB (Shure MV7+)
   chain            $HIGHPASS
                    $COMPRESSOR
                    $LIMITER
@@ -534,7 +534,7 @@ DUR_US=$(awk -v d="$dur" 'BEGIN { printf "%d", d * 1000000 }')
 # FCP rewrites both, so an OBS take edited in FCP counts as an FCP master.
 obs_tags=$(jq -r '[.format.tags.encoder // "", (.streams[] | select(.codec_type == "audio") | .tags.handler_name // "")] | join("|")' <<<"$probe")
 case "|$obs_tags" in
-  *"|OBS "*) SOURCE="obs"; PREGAIN_OK_MIN="$OBS_PREGAIN_OK_MIN"; PREGAIN_OK_MAX="$OBS_PREGAIN_OK_MAX" ;;
+  *"|OBS "*) SOURCE="obs" ;;
 esac
 log "video=$vcodec duration=$dur size=$in_size audio_streams=$n_audio source=$SOURCE"
 if [ "$vcodec" = "prores" ]; then
@@ -606,13 +606,13 @@ if f_le "$(f_abs "$(calc "$RAW_I - $TARGET_I")")" "$TOLERANCE" && f_le "$RAW_TP"
   finish 4
 fi
 
-# Only an edited master can mix an enhanced and a raw part. A raw OBS take is
+# Only an edited master can mix parts recorded at different levels. A raw OBS take is
 # one recording; a high LRA there is long pauses or a false start, and the
 # output still lands on target, so it's not worth a flag (Sam, 2026-10-24).
 if f_lt "$MIXED_LRA" "$RAW_LRA" && [ "$SOURCE" = "obs" ]; then
   note "Loudness range is wide (raw LRA $RAW_LRA LU) — usually long pauses in a single take. Output is still on target."
 elif f_lt "$MIXED_LRA" "$RAW_LRA"; then
-  warn_issue "Loudness swings a lot between parts (raw LRA $RAW_LRA LU, normal is under $MIXED_LRA). Usually an Enhance-Audio export mixed with a raw one. Look for the ◀ jump in the map below, even out that part with clip gain in FCP, and re-export."
+  warn_issue "Loudness swings a lot between parts (raw LRA $RAW_LRA LU, normal is under $MIXED_LRA). Usually parts recorded at different mic levels, or one with audio enhancement and one without. Look for the ◀ jump in the map below, even out that part's clip gain in your editor, and re-export."
   build_map
 fi
 
@@ -640,11 +640,7 @@ fi
 # A note, not a flag: the chain absorbs drift and the output still lands on
 # target (Sam, 2026-10-24). The abort range above catches a broken source.
 if f_lt "$PREGAIN" "$PREGAIN_OK_MIN" || f_lt "$PREGAIN_OK_MAX" "$PREGAIN"; then
-  if [ "$SOURCE" = "obs" ]; then
-    note "Pre-gain was $(signed "$PREGAIN") dB (usual for OBS with the MV7+: $PREGAIN_OK_MIN to +$PREGAIN_OK_MAX). Output is fine; if it keeps happening, check the MV7+ gain in MOTIV Mix hasn't changed and the OBS mic level."
-  else
-    note "Pre-gain was $(signed "$PREGAIN") dB (usual: +$PREGAIN_OK_MIN to +$PREGAIN_OK_MAX). Output is fine; if it keeps happening, check DJI TX +3 / RX +3, noise reduction on, macOS input 50–60%, Screen Studio Enhance Audio off."
-  fi
+  note "Pre-gain was $(signed "$PREGAIN") dB (usual with the MV7+: $PREGAIN_OK_MIN to +$PREGAIN_OK_MAX). Output is fine; if it keeps happening, check the MV7+ gain in MOTIV Mix hasn't changed and the mic level in Tella / OBS."
 fi
 
 CHAIN="volume=${PREGAIN}dB,$HIGHPASS,$COMPRESSOR,$LIMITER"

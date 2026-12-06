@@ -3,7 +3,7 @@
 Normalizes the audio on a Final Cut Pro master for YouTube: **-14 LUFS integrated, ≤ -1.0 dBTP true peak**, AAC 256k / 48 kHz / stereo. The video stream is copied untouched.
 
 Mic: **Shure MV7+** (USB) since 2026-11-16; the DJI Mic 2 before that.
-Pipeline: Screen Studio / OBS → Final Cut Pro → `yt_audio_norm` → YouTube. The FCP-master ranges below were measured with the DJI.
+Pipeline: Tella (Mac app) or OBS Studio → edit (Tella / Final Cut Pro) → `yt_audio_norm` → YouTube. Screen Studio was retired with the DJI.
 Raw OBS Studio recordings (e.g. Shorts) work too: `yt_audio_norm *.mp4` in their folder. OBS files are recognised by their tags and get OBS-specific expectations.
 Full rationale, measurements and capture settings: [youtube-audio-normalization-plan_2.md](youtube-audio-normalization-plan_2.md).
 
@@ -83,7 +83,7 @@ With several files: the first failure code if any file failed, else `5` if any s
 ## What it does
 
 1. **Measure raw** (audio only, `-vn`, ~5× faster). Skip if already within -14 ±0.5 and under the ceiling. Warn on LRA > 12 (mixed sources, prints a loudness map) — except on a raw OBS take, which is a single recording, so a wide range there is just long pauses and only gets a note and on sample peak ≥ 0 dBFS with 100+ samples within 1 dB of full scale (clipped at the mic). A peak at 0 from one brief spike (a tap or pop) is only a note.
-2. **Pre-gain** to -21 LUFS, computed per file. FCP masters (DJI at TX +3 / RX +3): expect **+5 to +12 dB**. Raw OBS takes with the MV7+: **+1.3 to +1.7 dB** (7 Shorts, 2026-11-16). Outside +4…+15 (OBS: -3…+6) it adds a note — not a warning, since the output still lands on target. Outside -10…+32 it aborts.
+2. **Pre-gain** to -21 LUFS, computed per file. With the MV7+, expect **+1 to +4 dB** for everything: raw OBS takes +1.3…+1.7, Tella exports +0.9…+4.0 (2026-11-16…12-05). (DJI-era FCP masters needed +5…+12.) Outside -3…+6 it adds a note — not a warning, since the output still lands on target. Outside -10…+32 it aborts.
 3. **Chain:** `volume → highpass 80 Hz → acompressor (-16 dB, 2:1, no makeup) → alimiter 0.7 (level=disabled) → loudnorm two-pass → stereo`.
 4. **Verify stage 1**, then apply a static `volume` correction only if `true_peak + delta ≤ ceiling`. Otherwise ship stage 1. Nothing follows the correction.
 5. **Verify final.** Tag the output with an xattr (`com.sam.yt_audio_norm`) so a re-run skips it. Report.
@@ -124,8 +124,8 @@ This symlinks `~/bin/yt_audio_norm.sh` (and `~/bin/yt_audio_norm.README.md`) to 
 | No fcp_export folder here | `cd` to the video project folder (the one containing `fcp_export/`). |
 | No `*final.mp4 / *final.mov` in fcp_export/ | Name the FCP export `<name> - final.mov`, or pass the path. |
 | More than one match | Pass the one you want: `yt_audio_norm "fcp_export/v12 - final.mov"`. |
-| Pre-gain note (outside +4…+15, OBS -3…+6) | Nothing to do for this file. OBS: if it keeps happening, check the MV7+ gain in MOTIV Mix and the OBS mic level. FCP master: check the mic gain and that Screen Studio Enhance Audio is off. |
-| Loudness swings a lot (LRA > 12) | An enhanced and a raw part were probably combined. Find the `◀ jump` in the map, fix it with clip gain in FCP, and re-export. |
+| Pre-gain note (outside -3…+6) | Nothing to do for this file. If it keeps happening, check the MV7+ gain in MOTIV Mix and the mic level in Tella / OBS. Old DJI-era masters always get this note. |
+| Loudness swings a lot (LRA > 12) | Parts recorded at different levels (or one enhanced, one not) were combined. Find the `◀ jump` in the map, fix it with clip gain in your editor, and re-export. |
 | Clipped at the mic | Listen for distortion. Lower the mic gain for future recordings. |
 | One brief spike touched full scale (note) | Nothing to do — a tap or pop the limiter caught. |
 | Already normalized | It's done. `--force` to redo; the new output gets a ` 2` suffix. |

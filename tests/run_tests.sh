@@ -16,7 +16,7 @@ export YT_AUDIO_NORM_NOTIFY_LOG="$WORK/notifications.txt"
 export TMPDIR="$WORK/tmp"; mkdir -p "$TMPDIR"   # so stray temp files are visible
 PASSED=0; FAILED=0; FAILS=""
 
-[ -f "$FIX/long.mp4" ] && [ -f "$FIX/obs_spike.mp4" ] || "$HERE/make_fixtures.sh" "$FIX" >/dev/null
+[ -f "$FIX/long.mp4" ] && [ -f "$FIX/tella_mv7.mp4" ] || "$HERE/make_fixtures.sh" "$FIX" >/dev/null
 
 ok()   { PASSED=$(( PASSED + 1 )); printf '  ✓ %s\n' "$1"; }
 bad()  { FAILED=$(( FAILED + 1 )); FAILS="$FAILS  ✗ $1"$'\n'; printf '  ✗ %s\n' "$1"; }
@@ -126,16 +126,21 @@ echo; echo "Warnings"
 P8=$(project "quiet"); cp "$FIX/quiet.mp4" "$P8/fcp_export/q-final.mp4"
 run "$P8"
 # Drift is a note, not a flag: the output still lands on target (Sam, 2026-10-24).
-check "pre-gain drift (+20 dB) → PASS with a note, exit 0" '[ $RC = 0 ] && printf "%s" "$OUTPUT" | grep -q "✅ PASS" && printf "%s" "$OUTPUT" | grep -q "Pre-gain was +.*TX +3 / RX +3"'
+check "pre-gain drift (+20 dB) → PASS with a note, exit 0" '[ $RC = 0 ] && printf "%s" "$OUTPUT" | grep -q "✅ PASS" && printf "%s" "$OUTPUT" | grep -q "Pre-gain was +.*MV7+ gain in MOTIV Mix"'
 check "…no CHECK THIS file, silent notification" '[ -z "$(check_file "$P8/fcp_export")" ] && tail -1 "$YT_AUDIO_NORM_NOTIFY_LOG" | grep -q "^✅ Audio normalized|.*|$"'
 
 P9=$(project "mixed"); cp "$FIX/mixed.mp4" "$P9/fcp_export/m-final.mp4"
 run "$P9"
 check "mixed sources → warning" 'printf "%s" "$OUTPUT" | grep -q "⚠️  WARN" && printf "%s" "$OUTPUT" | grep -q "Loudness swings a lot"'
 CF=$(check_file "$P9/fcp_export")
-check "WARN run writes one CHECK THIS file with plain-English fix" '[ -n "$CF" ] && grep -q "clip gain in FCP" "$CF"'
+check "WARN run writes one CHECK THIS file with plain-English fix" '[ -n "$CF" ] && grep -q "clip gain in your editor" "$CF"'
 check "…and loudness map printed" 'printf "%s" "$OUTPUT" | grep -q "Loudness by minute"'
 check "WARN notification has sound" 'tail -1 "$YT_AUDIO_NORM_NOTIFY_LOG" | grep -q "^⚠️ Check audio|.*|Basso$"'
+
+# Tella export with the MV7+ (no OBS tags, ~+1.4 dB): normal, no note.
+P9t=$(project "tella"); cp "$FIX/tella_mv7.mp4" "$P9t/fcp_export/t-final.mp4"
+run "$P9t"
+check "Tella/edited master at MV7+ level → PASS, no pre-gain note" '{ [ $RC = 0 ] || [ $RC = 5 ]; } && printf "%s" "$OUTPUT" | grep -q "✅ PASS" && ! printf "%s" "$OUTPUT" | grep -q "Pre-gain was"'
 
 # Raw OBS Studio takes. Shure MV7+ (2026-11-16): ~+1.4 dB pre-gain is normal;
 # the old DJI level (+20) is now drift, a note. A wide LRA is one take with
