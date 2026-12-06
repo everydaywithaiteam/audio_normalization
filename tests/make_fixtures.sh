@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds small synthetic test masters: real speech from macOS `say`, a tiny
-# h264 picture, levels chosen to mimic DJI Mic 2 footage at TX +3 / RX +3.
+# h264 picture, levels chosen to mimic real footage (DJI Mic 2 era and Shure MV7+).
 set -euo pipefail
 OUT="${1:?usage: make_fixtures.sh <dir>}"
 mkdir -p "$OUT"; cd "$OUT"
@@ -30,7 +30,7 @@ mkvid() {
      -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 192k "$@" "$o"
 }
 
-level speech.wav -28 normal.wav       # like v10: pre-gain ≈ +7
+level speech.wav -28 normal.wav       # like v10 (DJI): pre-gain ≈ +7, a drift note now
 level speech.wav -41 quiet.wav        # like the 0 dB-gain era: pre-gain ≈ +20 (drift warning)
 mkvid normal.wav normal.mp4
 mkvid quiet.wav quiet.mp4
@@ -46,6 +46,7 @@ mkvid mixed.wav mixed.mp4
 # (2026-11-16 Shorts). obs.mp4: the old DJI-through-OBS level, pre-gain ≈ +20.
 level speech.wav -22.4 mv7.wav
 mkvid mv7.wav obs_mv7.mp4 -metadata:s:a:0 handler_name="OBS Audio Handler"
+mkvid mv7.wav tella_mv7.mp4           # same level, no OBS tags: a Tella / FCP export
 mkvid quiet.wav obs.mp4 -metadata:s:a:0 handler_name="OBS Audio Handler"
 mkvid mixed.wav obs_wide.mp4 -metadata:s:a:0 handler_name="OBS Audio Handler"
 # One brief spike to full scale in an MV7+ take (a tap or pop): 3 samples at
